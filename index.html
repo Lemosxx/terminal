@@ -15,7 +15,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 100dvh; /* 100dvh é essencial para o Safari do iPhone não cortar a tela */
+    height: 100dvh;
     margin: 0;
     overflow: hidden;
 }
@@ -48,7 +48,7 @@ input {
     border: 2px solid #ff3b3b;
     color: #fff;
     padding: 12px;
-    font-size: 16px; /* No iPhone, fonte menor que 16px causa zoom automático! */
+    font-size: 16px;
     width: 260px;
     max-width: 90%;
     text-align: center;
@@ -63,10 +63,10 @@ button {
     color: #ff3b3b;
     font-size: 1.2em;
     cursor: pointer;
-    touch-action: manipulation; /* Remove o delay de toque no iOS */
+    touch-action: manipulation;
 }
 
-button:hover { color: #fff; }
+button:hover { color: #fff; text-shadow: 0 0 5px #ff3b3b; }
 
 /* coração */
 .heart-container {
@@ -105,18 +105,11 @@ button:hover { color: #fff; }
     50% { opacity: 0.3; }
 }
 
-/* Ajustes para iPhone e telas menores */
+/* Ajustes para iPhone */
 @media (max-width: 600px) {
-    .heart-container {
-        font-size: 11px;
-        letter-spacing: 1px;
-    }
-    h1 {
-        font-size: 1.8em;
-    }
-    .bottom-text {
-        font-size: 1.3em;
-    }
+    .heart-container { font-size: 11px; letter-spacing: 1px; }
+    h1 { font-size: 1.8em; }
+    .bottom-text { font-size: 1.3em; }
 }
 </style>
 </head>
@@ -129,7 +122,7 @@ button:hover { color: #fff; }
 
     <div class="input-group">
         <input type="text" id="nome" placeholder="Seu nome..." autocomplete="off">
-        <button onclick="gerarCoracao()">FORMAR CORAÇÃO _</button>
+        <button id="btn-gerar">FORMAR CORAÇÃO _</button>
     </div>
 </div>
 
@@ -141,16 +134,13 @@ button:hover { color: #fff; }
     <div id="final-message" class="bottom-text"></div>
 </div>
 
-<audio id="typingSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3"></audio>
+<audio id="typingSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
 
 <script>
 function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
 
-async function gerarCoracao(){
-
+async function gerarCoracao() {
     const nomeInput = document.getElementById('nome').value.trim();
-    
-    // Garante primeira letra maiúscula e resto minúsculo
     const nomeFormatado = nomeInput ? nomeInput.charAt(0).toUpperCase() + nomeInput.slice(1).toLowerCase() : "";
     const nome = nomeFormatado || "Amor";
 
@@ -159,26 +149,22 @@ async function gerarCoracao(){
 
     const heart = document.getElementById('heart-art');
     const sound = document.getElementById('typingSound');
+    sound.volume = 0.4; // Baixar o volume evita distorção no celular
 
     heart.innerText="";
 
-    // Responsividade: Se for celular, faz uma matriz menor (mais compacta) para não quebrar a linha
     const isMobile = window.innerWidth < 600;
     const width = isMobile ? 22 : 40;
     const height = isMobile ? 15 : 20;
-    
-    // Ajusta o multiplicador da equação para o coração não ficar achatado na tela menor
     const scaleX = isMobile ? 0.08 : 0.05;
     const scaleY = isMobile ? 0.12 : 0.1;
 
     let index=0;
     let grid=[];
 
-    // gerar coração perfeito
     for(let y=height; y>-height; y--){
         let row=[];
         for(let x=-width; x<width; x++){
-
             let f = Math.pow(x*scaleX, 2) + Math.pow(y*scaleY, 2) - 1;
             let shape = Math.pow(f, 3) - Math.pow(x*scaleX, 2) * Math.pow(y*scaleY, 3);
 
@@ -191,52 +177,67 @@ async function gerarCoracao(){
         grid.push(row);
     }
 
-    // matriz visual vazia
     let output = grid.map(r => r.map(() => " "));
-
-    // pega os pixels válidos na ordem correta
     let pixels=[];
+    
     for(let i=0; i<grid.length; i++){
         for(let j=0; j<grid[i].length; j++){
             if(grid[i][j] !== " ") pixels.push([i,j]);
         }
     }
 
-    // animação letra por letra FLUIDA
-    for(let p of pixels){
+    // OTIMIZAÇÃO DE VELOCIDADE: Renderiza letras em "lotes"
+    const chunkSize = isMobile ? 4 : 8; // 4 letras por vez no celular, 8 no PC
 
-        output[p[0]][p[1]] = grid[p[0]][p[1]];
+    for(let i=0; i<pixels.length; i += chunkSize){
+        
+        // Processa o lote
+        for(let b=0; b<chunkSize && (i+b) < pixels.length; b++) {
+            let p = pixels[i+b];
+            output[p[0]][p[1]] = grid[p[0]][p[1]];
+        }
+        
         heart.innerText = output.map(r => r.join("")).join("\n");
 
-        // som leve
-        sound.currentTime=0;
-        sound.play().catch(()=>{});
+        // OTIMIZAÇÃO DE ÁUDIO: Não força o currentTime do zero se o som já está tocando,
+        // apenas reinicia se ele estiver perto do fim. Isso para de "engasgar" o celular.
+        if(sound.paused || sound.currentTime > 0.1) {
+            sound.currentTime = 0;
+            sound.play().catch(()=>{});
+        }
 
-        // vibração leve (funciona em alguns Androids, iOS bloqueia vibração via web na maioria das vezes)
         if(navigator.vibrate) navigator.vibrate(5);
 
-        await sleep(1);
+        await sleep(5); // Mesmo com o limite do iOS, agora ele avança 4x mais rápido
     }
 
-    // ativa pulso
     heart.classList.add("pulse");
 
-    // vibração de batimento
     setInterval(()=>{
         if(navigator.vibrate) navigator.vibrate([60,80]);
-    },1200);
+    }, 1200);
 
     await sleep(400);
 
     document.getElementById('final-message').innerHTML =
     'Eu te amo, <span class="piscar">'+nome+'</span> ❤️';
-
 }
+
+// O iOS precisa de uma interação humana direta para liberar o áudio.
+document.getElementById("btn-gerar").addEventListener("click", () => {
+    const sound = document.getElementById('typingSound');
+    // Truque para destravar áudio no iOS:
+    sound.play().catch(()=>{});
+    sound.pause();
+    sound.currentTime = 0;
+    
+    gerarCoracao();
+});
 
 document.getElementById("nome").addEventListener("keypress", e=>{
     if(e.key==="Enter") {
-        e.preventDefault(); // Evita bugs de teclado no iPhone
-        gerarCoracao();
+        e.preventDefault();
+        document.getElementById("btn-gerar").click();
     }
 });
 </script>
